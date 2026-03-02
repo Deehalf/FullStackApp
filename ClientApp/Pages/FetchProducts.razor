@@ -1,0 +1,148 @@
+@page "/fetchproducts"
+@using ClientApp.Models
+@inject HttpClient Http
+
+@*
+    Componente `FetchProducts`:
+    - Solicita datos de productos a la API `/api/productlist`.
+    - Maneja estados: carga, error y datos vacíos.
+    - Usa un `CancellationTokenSource` para limitar el tiempo de la petición.
+*@
+
+<h3>Product List</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">
+        @errorMessage
+        <button class="btn btn-link" @onclick="LoadProducts">Reintentar</button>
+    </div>
+}
+else if (isLoading)
+{
+    <p>Cargando...</p>
+}
+else if (products == null || products.Length == 0)
+{
+    <p>No se encontraron productos.</p>
+}
+else
+{
+    <ul>
+        @foreach (Product product in products)
+        {
+            <li>@product.Name - @product.Price.ToString(format: "C") - @(product.Category?.Name ?? "Sin categoría")</li>
+        }
+    </ul>
+}
+
+@code {
+    private Product[]? products;
+    private bool isLoading = true;
+    private string? errorMessage;
+    private CancellationTokenSource? cts;
+
+    // Campos del componente:
+    // - `products`: arreglo con los productos recibidos desde la API.
+    // - `isLoading`: indicador para mostrar estado de carga en la UI.
+    // - `errorMessage`: texto para mostrar cuando ocurre un error.
+    // - `cts`: token para cancelar/limitar la petición HTTP.
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        // Preparar estado antes de iniciar la petición
+        isLoading = true;
+        errorMessage = null;
+        products = null;
+
+        // Liberar cualquier CancellationTokenSource previo antes de crear uno nuevo
+        cts?.Dispose();
+        cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        // Ejecutar la petición HTTP dentro de un bloque try para capturar errores
+        try
+        {
+            // En desarrollo usamos la URL absoluta del backend. En producción usar BaseAddress.
+            string? requestUri = "http://localhost:5257/api/productlist";
+
+            // Realizar la llamada GET
+            using HttpResponseMessage? response = await Http.GetAsync(requestUri, cts.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                string? errorBody = await response.Content.ReadAsStringAsync(cts.Token);
+                errorMessage = $"Error desde el servidor: {(int)response.StatusCode} {response.ReasonPhrase}. Contenido: {errorBody}";
+                return;
+            }
+
+            string? contentType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+            string? body = await response.Content.ReadAsStringAsync(cts.Token);
+
+            if (!contentType.Contains(value: "application/json") && !body.TrimStart().StartsWith(value: "[") && !body.TrimStart().StartsWith(value: "{"))
+            {
+                errorMessage = "La respuesta del servidor no tiene el formato esperado.";
+                return;
+            }
+
+            try
+            {
+                products = System.Text.Json.JsonSerializer.Deserialize<Product[]>(body, options: new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                }) ?? Array.Empty<Product>();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                errorMessage = $"La respuesta del servidor no tiene el formato JSON esperado. Contenido: {body}";
+                return;
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            if (cts.IsCancellationRequested)
+            {
+                errorMessage = "La solicitud excedió el tiempo de espera.";
+            }
+            else
+            {
+                errorMessage = "La operación fue cancelada.";
+            }
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "No se pudo conectar con el servidor. Verifica la conexión o intenta más tarde.";
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            errorMessage = "La respuesta del servidor no tiene el formato esperado.";
+        }
+        catch (Exception)
+        {
+            errorMessage = "Ocurrió un error inesperado. Intenta nuevamente.";
+        }
+        finally
+        {
+            // Finalizar estado de carga y forzar renderizado
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        // Cancelar cualquier petición pendiente al desechar el componente
+        try
+        {
+            cts?.Cancel();
+        }
+        catch { }
+
+        // Liberar recursos
+        cts?.Dispose();
+    }
+}

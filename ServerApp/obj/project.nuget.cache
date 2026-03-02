@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "VFQfigL6T6E=",
+  "success": true,
+  "projectFilePath": "F:\\OneDrive\\COURSERA\\Microsoft Full-Stack\\Curso 7\\Ejercicio Final\\FullStackApp\\ServerApp\\ServerApp.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\acsac\\.nuget\\packages\\microsoft.aspnetcore.openapi\\10.0.2\\microsoft.aspnetcore.openapi.10.0.2.nupkg.sha512",
+    "C:\\Users\\acsac\\.nuget\\packages\\microsoft.openapi\\2.0.0\\microsoft.openapi.2.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}
